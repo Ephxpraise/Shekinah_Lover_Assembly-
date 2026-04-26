@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Appointment Booking</title>
+<style>
+  :root{
+    --accent:#0b76ef;
+    --muted:#6b7280;
+    --bg:#f7fafc;
+    --card:#ffffff;
+    --danger:#ef4444;
+    --radius:12px;
+    font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  body{
+    margin:0;
+    background:linear-gradient(180deg,#eef2ff 0%,var(--bg) 100%);
+    color:#0f172a;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+    padding:24px;
+  }
+  .container{
+    max-width:980px;
+    margin:0 auto;
+    display:grid;
+    grid-template-columns: 1fr 420px;
+    gap:20px;
+    align-items:start;
+  }
+  header{
+    grid-column:1/-1;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:6px;
+  }
+  h1{font-size:1.25rem;margin:0;}
+  p.lead{margin:4px 0 0;color:var(--muted);font-size:0.95rem;}
+  .card{
+    background:var(--card);
+    border-radius:var(--radius);
+    padding:18px;
+    box-shadow:0 6px 18px rgba(12,18,36,0.06);
+  }
+
+  /* Left column: flow */
+  .flow{display:flex;flex-direction:column;gap:14px;}
+  .step-title{font-weight:600;margin-bottom:8px;}
+  .date-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+  input[type="date"]{
+    padding:10px 12px;border-radius:10px;border:1px solid #e6e9ef;background:#fff;
+    font-size:1rem;
+  }
+
+  /* Time slots grid */
+  .slots{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(120px,1fr));
+    gap:10px;
+  }
+  .slot{
+    padding:10px 12px;border-radius:10px;border:1px solid #e6e9ef;background:#fff;
+    text-align:center;cursor:pointer;user-select:none;
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .slot:hover{transform:translateY(-3px);box-shadow:0 6px 14px rgba(11,118,239,0.08);}
+  .slot.selected{background:linear-gradient(90deg,var(--accent),#4aa3ff);color:#fff;border-color:transparent;box-shadow:0 8px 20px rgba(11,118,239,0.12);}
+  .slot.booked{opacity:0.45;cursor:not-allowed;background:#fff;border-style:dashed;color:var(--muted);}
+
+  /* Right column: form */
+  form{display:flex;flex-direction:column;gap:12px;}
+  label{font-size:0.9rem;color:var(--muted);display:block;margin-bottom:6px;}
+  input[type="text"], input[type="email"], input[type="tel"]{
+    padding:10px 12px;border-radius:10px;border:1px solid #e6e9ef;background:#fff;font-size:1rem;
+  }
+  .small{font-size:0.9rem;color:var(--muted);}
+  .actions{display:flex;gap:10px;align-items:center;margin-top:6px;}
+  button.primary{
+    background:var(--accent);color:#fff;border:none;padding:10px 14px;border-radius:10px;font-weight:600;cursor:pointer;
+  }
+  button.ghost{background:transparent;border:1px solid #e6e9ef;padding:10px 12px;border-radius:10px;cursor:pointer;}
+  .error{color:var(--danger);font-size:0.9rem;margin-top:6px;}
+  .success{color:green;font-size:0.95rem;}
+
+  /* Booking summary */
+  .summary{font-size:0.95rem;color:var(--muted);display:flex;flex-direction:column;gap:6px;}
+  .summary b{color:#0f172a;}
+
+  /* Responsive */
+  @media (max-width:880px){
+    .container{grid-template-columns:1fr; padding-bottom:40px;}
+    header{flex-direction:column;align-items:flex-start;gap:8px;}
+  }
+  @media (max-width:420px){
+    .slots{grid-template-columns:repeat(2,1fr);}
+    input[type="date"]{width:100%;}
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Book an Appointment</h1>
+        <p class="lead">Choose a date and time then enter your contact details to confirm.</p>
+      </div>
+      <div class="small">Available hours 09:00 — 17:00 • 30 minute slots</div>
+    </header>
+
+    <section class="card flow" aria-labelledby="select-date">
+      <div>
+        <div class="step-title" id="select-date">1 Select a date</div>
+        <div class="date-row">
+          <input id="dateInput" type="date" aria-label="Select appointment date" />
+          <div class="small" id="dateHint">Pick a date to see available times</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="step-title">2 Pick a time slot</div>
+        <div id="slotsContainer" class="slots" role="list" aria-live="polite"></div>
+        <div id="slotNote" class="small" style="margin-top:8px;color:var(--muted)"></div>
+      </div>
+
+      <div>
+        <div class="step-title">3 Confirm details</div>
+        <div class="small">Selected slot will appear on the right. You can edit before confirming.</div>
+      </div>
+    </section>
+
+    <aside class="card" aria-labelledby="form-title">
+      <div id="form-title" style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <strong>Booking Details</strong>
+          <div class="small" id="selectedSummary">No slot selected</div>
+        </div>
+      </div>
+
+      <form id="bookingForm" novalidate>
+        <div>
+          <label for="name">Full name</label>
+          <input id="name" name="name" type="text" autocomplete="name" required />
+          <div id="nameError" class="error" aria-live="polite" hidden></div>
+        </div>
+
+        <div>
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required />
+          <div id="emailError" class="error" aria-live="polite" hidden></div>
+        </div>
+
+        <div>
+          <label for="phone">Phone number</label>
+          <input id="phone" name="phone" type="tel" autocomplete="tel" required />
+          <div id="phoneError" class="error" aria-live="polite" hidden></div>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="primary" id="confirmBtn" disabled>Confirm Booking</button>
+          <button type="button" class="ghost" id="clearBtn">Clear</button>
+        </div>
+
+        <div id="formMessage" aria-live="polite"></div>
+      </form>
+
+      <hr style="margin:12px 0;border:none;border-top:1px solid #eef2f6" />
+
+      <div class="summary">
+        <div><strong>Today</strong> <span id="todayDate"></span></div>
+        <div><strong>Saved bookings</strong></div>
+        <ul id="bookingsList" style="margin:0;padding-left:16px;color:var(--muted)"></ul>
+      </div>
+    </aside>
+  </div>
+
+<script>
+/* Simple booking app logic
+   - Generates 30-minute slots between 09:00 and 17:00
+   - Stores bookings in localStorage as {date: 'YYYY-MM-DD', time: 'HH:MM', name, email, phone}
+   - Prevents double-booking same date+time
+*/
+
+const dateInput = document.getElementById('dateInput');
+const slotsContainer = document.getElementById('slotsContainer');
+const slotNote = document.getElementById('slotNote');
+const selectedSummary = document.getElementById('selectedSummary');
+const confirmBtn = document.getElementById('confirmBtn');
+const bookingForm = document.getElementById('bookingForm');
+const formMessage = document.getElementById('formMessage');
+const bookingsList = document.getElementById('bookingsList');
+const todayDate = document.getElementById('todayDate');
+const clearBtn = document.getElementById('clearBtn');
+
+const nameInput = document.getElementById('name');
+const emailInput = document.getElementById('email');
+const phoneInput = document.getElementById('phone');
+
+const nameError = document.getElementById('nameError');
+const emailError = document.getElementById('emailError');
+const phoneError = document.getElementById('phoneError');
+
+const SLOT_MIN = 9; // 09:00
+const SLOT_MAX = 17; // 17:00
+const SLOT_MINUTES = 30;
+
+let selected = null; // {date, time}
+let bookings = loadBookings();
+
+function formatTime(h,m){
+  const hh = String(h).padStart(2,'0');
+  const mm = String(m).padStart(2,'0');
+  return `${hh}:${mm}`;
+}
+
+function generateSlots(){
+  const slots = [];
+  for(let h=SLOT_MIN; h<SLOT_MAX; h++){
+    for(let m=0; m<60; m+=SLOT_MINUTES){
+      slots.push(formatTime(h,m));
+    }
+  }
+  return slots;
+}
+
+function loadBookings(){
+  try{
+    const raw = localStorage.getItem('bookings_v1');
+    return raw ? JSON.parse(raw) : [];
+  }catch(e){
+    return [];
+  }
+}
+
+function saveBookings(){
+  localStorage.setItem('bookings_v1', JSON.stringify(bookings));
+  renderBookingsList();
+}
+
+function renderBookingsList(){
+  bookingsList.innerHTML = '';
+  if(bookings.length === 0){
+    bookingsList.innerHTML = '<li style="list-style:none;color:var(--muted)">No bookings yet</li>';
+    return;
+  }
+  bookings.slice().reverse().forEach(b=>{
+    const li = document.createElement('li');
+    li.textContent = `${b.date} • ${b.time} — ${b.name}`;
+    bookingsList.appendChild(li);
+  });
+}
+
+function setMinDate(){
+  const today = new Date();
+  const iso = today.toISOString().slice(0,10);
+  dateInput.min = iso;
+  todayDate.textContent = iso;
+}
+
+function renderSlotsForDate(dateStr){
+  slotsContainer.innerHTML = '';
+  selected = null;
+  updateSummary();
+  confirmBtn.disabled = true;
+  if(!dateStr){
+    slotNote.textContent = 'Please pick a date.';
+    return;
+  }
+  const slots = generateSlots();
+  const bookedTimes = bookings.filter(b=>b.date===dateStr).map(b=>b.time);
+  slots.forEach(time=>{
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'slot';
+    btn.textContent = time;
+    btn.setAttribute('role','listitem');
+    if(bookedTimes.includes(time)){
+      btn.classList.add('booked');
+      btn.setAttribute('aria-disabled','true');
+      btn.title = 'Already booked';
+    } else {
+      btn.addEventListener('click', ()=>selectSlot(dateStr,time,btn));
+      btn.addEventListener('keydown', (e)=>{
+        if(e.key === 'Enter' || e.key === ' '){
+          e.preventDefault();
+          selectSlot(dateStr,time,btn);
+        }
+      });
+    }
+    slotsContainer.appendChild(btn);
+  });
+  slotNote.textContent = bookedTimes.length ? `${bookedTimes.length} slot(s) already booked on this date.` : 'All slots available.';
+}
+
+function selectSlot(date,time,btn){
+  // clear previous selection
+  document.querySelectorAll('.slot.selected').forEach(el=>el.classList.remove('selected'));
+  btn.classList.add('selected');
+  selected = {date,time};
+  updateSummary();
+  validateFormInputs();
+}
+
+function updateSummary(){
+  if(selected){
+    selectedSummary.innerHTML = `<b>${selected.date}</b> • <b>${selected.time}</b>`;
+  } else {
+    selectedSummary.textContent = 'No slot selected';
+  }
+}
+
+function validateEmail(email){
+  // simple regex for demo
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+function validatePhone(phone){
+  // allow digits, spaces, +, -, parentheses; require 7 digits minimum
+  const digits = phone.replace(/\D/g,'');
+  return digits.length >= 7;
+}
+
+function validateFormInputs(){
+  let valid = true;
+  // name
+  if(!nameInput.value.trim()){
+    nameError.hidden = false; nameError.textContent = 'Please enter your full name.'; valid = false;
+  } else { nameError.hidden = true; nameError.textContent = ''; }
+
+  // email
+  if(!validateEmail(emailInput.value.trim())){
+    emailError.hidden = false; emailError.textContent = 'Please enter a valid email address.'; valid = false;
+  } else { emailError.hidden = true; emailError.textContent = ''; }
+
+  // phone
+  if(!validatePhone(phoneInput.value.trim())){
+    phoneError.hidden = false; phoneError.textContent = 'Please enter a valid phone number.'; valid = false;
+  } else { phoneError.hidden = true; phoneError.textContent = ''; }
+
+  // slot selected
+  if(!selected) valid = false;
+
+  confirmBtn.disabled = !valid;
+  return valid;
+}
+
+bookingForm.addEventListener('input', ()=>{
+  validateFormInputs();
+  formMessage.textContent = '';
+});
+
+bookingForm.addEventListener('submit', (e)=>{
+  e.preventDefault();
+  formMessage.textContent = '';
+  if(!validateFormInputs()) return;
+
+  // double-check slot still available
+  const exists = bookings.some(b=>b.date===selected.date && b.time===selected.time);
+  if(exists){
+    formMessage.innerHTML = '<div class="error">Sorry, that slot was just taken. Please choose another time.</div>';
+    renderSlotsForDate(selected.date);
+    return;
+  }
+
+  const newBooking = {
+    date: selected.date,
+    time: selected.time,
+    name: nameInput.value.trim(),
+    email: emailInput.value.trim(),
+    phone: phoneInput.value.trim(),
+    createdAt: new Date().toISOString()
+  };
+  bookings.push(newBooking);
+  saveBookings();
+
+  formMessage.innerHTML = '<div class="success">Booking confirmed. A confirmation email would be sent in a real app.</div>';
+  // clear selection and form
+  document.querySelectorAll('.slot.selected').forEach(el=>el.classList.remove('selected'));
+  selected = null;
+  updateSummary();
+  bookingForm.reset();
+  confirmBtn.disabled = true;
+  // re-render slots for the date to mark booked
+  renderSlotsForDate(newBooking.date);
+});
+
+dateInput.addEventListener('change', (e)=>{
+  renderSlotsForDate(e.target.value);
+});
+
+clearBtn.addEventListener('click', ()=>{
+  bookingForm.reset();
+  document.querySelectorAll('.slot.selected').forEach(el=>el.classList.remove('selected'));
+  selected = null;
+  updateSummary();
+  formMessage.textContent = '';
+  confirmBtn.disabled = true;
+  nameError.hidden = emailError.hidden = phoneError.hidden = true;
+});
+
+window.addEventListener('load', ()=>{
+  setMinDate();
+  renderBookingsList();
+  // set date input to today by default
+  dateInput.value = dateInput.min;
+  renderSlotsForDate(dateInput.value);
+});
+</script>
+</body>
+</html>
